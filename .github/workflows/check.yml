@@ -1,0 +1,25 @@
+name: Appartement Checker
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # Elke 15 minuten
+  workflow_dispatch:           # Ook handmatig te starten
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Installeer dependencies
+        run: pip install requests
+
+      - name: Voer check uit
+        run: python check.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
