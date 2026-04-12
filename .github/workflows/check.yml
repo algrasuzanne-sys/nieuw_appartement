@@ -2,12 +2,14 @@ name: Appartement Checker
 
 on:
   schedule:
-    - cron: '*/15 * * * *'   # Elke 15 minuten
-  workflow_dispatch:           # Ook handmatig te starten
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write        # nodig om het statusbestand op te slaan
     steps:
       - uses: actions/checkout@v4
 
@@ -23,3 +25,11 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      - name: Sla staat op in repository
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add seen_available.json
+          git diff --staged --quiet || git commit -m "Update beschikbaarheid"
+          git push
