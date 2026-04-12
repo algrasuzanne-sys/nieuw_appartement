@@ -1,59 +1,35 @@
-import requests
-import os
-import json
-import re
+name: Appartement Checker
 
-URL = "https://apartmentfinder.hureninblaak333.nl/"
-TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
-STATE_FILE = "seen_available.json"
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
 
-def get_available_apartments(html):
-    """Haal alle appartementnamen op met status Beschikbaar."""
-    available = set()
-    # Zoek blokken met een appartementnaam vlak voor <b>Status</b> Beschikbaar
-    for match in re.finditer(
-        r'(Blaak\s+\d+-\w+)[^<]{0,300}<b>Status</b>\s*Beschikbaar',
-        html, re.DOTALL
-    ):
-        available.add(match.group(1).strip())
-    return available
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # nodig om het statusbestand op te slaan
+    steps:
+      - uses: actions/checkout@v4
 
-def load_seen():
-    if os.path.exists(STATE_FILE):
-        with open(STATE_FILE) as f:
-            return set(json.load(f))
-    return set()
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-def save_seen(available):
-    with open(STATE_FILE, "w") as f:
-        json.dump(sorted(available), f)
+      - name: Installeer dependencies
+        run: pip install requests
 
-def check():
-    try:
-        resp = requests.get(URL, timeout=15)
-        available = get_available_apartments(resp.text)
-        seen = load_seen()
-        new_apartments = available - seen
+      - name: Voer check uit
+        run: python check.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
-        if new_apartments:
-            msg = "🏠 *Nieuw beschikbaar op Blaak 333!*\n\n"
-            for apt in sorted(new_apartments):
-                msg += f"• {apt}\n"
-            msg += f"\n{URL}"
-            requests.post(
-                f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-                json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"},
-            )
-            print(f"Notificatie verstuurd: {sorted(new_apartments)}")
-        else:
-            print("Geen nieuwe beschikbare appartementen.")
-
-        # Sla de huidige stand op (ook als er niets nieuw is)
-        save_seen(available)
-
-    except Exception as e:
-        print(f"Fout: {e}")
-
-if __name__ == "__main__":
-    check()
+      - name: Sla staat op in repository
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add seen_available.json
+          git diff --staged --quiet || git commit -m "Update beschikbaarheid"
+          git push
